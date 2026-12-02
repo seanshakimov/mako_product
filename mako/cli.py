@@ -36,9 +36,16 @@ def cmd_run(a) -> int:
     from .store import Store
     if not helper.under_helper():
         # Run inside Mako Helper so macOS applies its permissions, not your terminal's.
-        argv = ["events", "run"] + (["--since-days", str(a.since_days)] if a.since_days else []) + (["--dry-run"] if a.dry_run else [])
+        argv = ["events", "run"] + (["--since-days", str(a.since_days)] if a.since_days else []) + (["--dry-run"] if a.dry_run else []) \
+            + (["--sources", a.sources] if a.sources else [])
         return helper.relaunch_under_helper(argv)
     s = config.Settings.load()
+    if a.sources:
+        wanted = {x.strip() for x in a.sources.split(",") if x.strip()}
+        unknown = wanted - set(s.sources)
+        if unknown:
+            raise SystemExit(f"Unknown source(s): {', '.join(sorted(unknown))}. Choose from: {', '.join(s.sources)}")
+        s.sources = {k: k in wanted for k in s.sources}
     with RunLock():
         planner = Planner(s, Store(), client=_client(s))
         report = planner.run(dry_run=a.dry_run, since_days=a.since_days)
@@ -126,8 +133,11 @@ def cmd_setup(a) -> int:
         print("      Already stored. (Use `mako setup --new-key` to replace it.)")
     elif not config.store_api_key_interactively():
         print("      Not stored; run `mako setup --new-key` later.")
-    print(f"5/5  Starting the schedule (every {s.interval_minutes} minutes)…")
-    print("     ", service.install(s.interval_minutes))
+    if a.no_schedule:
+        print("5/5  Schedule not started (--no-schedule). Start it later with `mako service install`.")
+    else:
+        print(f"5/5  Starting the schedule (every {s.interval_minutes} minutes)…")
+        print("     ", service.install(s.interval_minutes))
     print()
     return cmd_doctor(a)
 
@@ -135,12 +145,15 @@ def cmd_setup(a) -> int:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="mako", description="Mako's event planner")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sp = sub.add_parser("setup"); sp.add_argument("--new-key", action="store_true"); sp.set_defaults(fn=cmd_setup)
+    sp = sub.add_parser("setup"); sp.add_argument("--new-key", action="store_true")
+    sp.add_argument("--no-schedule", action="store_true", help="set up, but don't start the background schedule yet")
+    sp.set_defaults(fn=cmd_setup)
     sub.add_parser("doctor").set_defaults(fn=cmd_doctor)
     ev = sub.add_parser("events").add_subparsers(dest="sub", required=True)
     r = ev.add_parser("run")
     r.add_argument("--dry-run", action="store_true", help="show what would be added, change nothing")
     r.add_argument("--since-days", type=int, help="re-read the last N days instead of only new messages")
+    r.add_argument("--sources", help="only these sources this time, e.g. whatsapp,gmail")
     r.add_argument("--background", action="store_true", help=argparse.SUPPRESS)
     r.set_defaults(fn=cmd_run)
     lg = ev.add_parser("log"); lg.add_argument("-n", type=int, default=30); lg.set_defaults(fn=cmd_log)
