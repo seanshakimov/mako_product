@@ -2,6 +2,7 @@
 
   mako setup                 build Mako Helper, grant permissions, store your API key, start the schedule
   mako doctor                check permissions, sources and the schedule
+  mako key                   save or replace your Anthropic API key
   mako events run            find events now (add --dry-run to only show what she'd add)
   mako events log            what Mako did, newest first
   mako undo <id>             undo one action from the log
@@ -149,6 +150,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--no-schedule", action="store_true", help="set up, but don't start the background schedule yet")
     sp.set_defaults(fn=cmd_setup)
     sub.add_parser("doctor").set_defaults(fn=cmd_doctor)
+    sub.add_parser("key", help="save or replace your Anthropic API key (nothing else changes)").set_defaults(
+        fn=lambda a: 0 if config.store_api_key_interactively() else 1)
     ev = sub.add_parser("events").add_subparsers(dest="sub", required=True)
     r = ev.add_parser("run")
     r.add_argument("--dry-run", action="store_true", help="show what would be added, change nothing")
