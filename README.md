@@ -18,7 +18,7 @@ Every 30 minutes, in the background, Mako:
 
 1. Reads messages that arrived since her last run from **Apple Mail** (every account in Mail.app), **iMessage/SMS**, **WhatsApp** (desktop app) and **Gmail** (optional, via Google sign-in). The same email seen through both Mail and Gmail counts once.
 2. Skips anything that doesn't mention a day or time, and newsletters that aren't a booking or invite. Only what's left is sent to Claude.
-3. Asks Claude for the upcoming events in those messages, as structured data: title, local start and end, all-day, location, and whether it's new, rescheduled or cancelled, with the words that prove it.
+3. Asks Claude (through Claude Code on your subscription by default, or the API) for the upcoming events in those messages, as structured data: title, local start and end, all-day, location, and whether it's new, rescheduled or cancelled, with the words that prove it.
 4. Drops past events, unsure ones (confidence under 0.6) and anything more than 180 days out.
 5. Checks your existing Calendar and Reminders, so nothing you already have is added twice.
 6. Adds each new event to a **Mako** calendar and a **Mako** reminders list (alert an hour before, 9am on the day for all-day events), with a note saying where she found it, and flags clashes with your other events.
@@ -56,7 +56,7 @@ Then:
 
 ```sh
 uv run mako doctor                    # is everything allowed and running?
-uv run mako events run --dry-run      # what she'd add, changing nothing
+uv run mako events run --dry-run      # what she'd add and why she'd skip the rest, changing nothing
 uv run mako events run                # run now
 uv run mako events log                # what she did
 uv run mako undo 12                   # undo log entry 12
@@ -70,6 +70,10 @@ If your Gmail is already in Apple Mail, you don't need this. Otherwise: in Googl
 ```sh
 uv run mako gmail connect ~/Downloads/client_secret_XXXX.json
 ```
+
+### Which Claude does the reading
+
+By default Mako uses **Claude Code** (`claude -p`, headless, no tools, no saved session), so it runs on your existing Claude subscription with no API credit. To use the API instead, set `"engine": "api"` in `~/.mako/config.json` and save a key with `uv run mako key`.
 
 ### Settings
 

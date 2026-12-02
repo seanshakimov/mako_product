@@ -59,7 +59,7 @@ def run(tmp_path, monkeypatch):
     def go(events, msgs, cal=None, dry=False, store=None):
         st = store or Store(str(tmp_path / "m.db"))
         monkeypatch.setattr(planner, "SOURCES", {"imessage": lambda since, cur: (msgs, {"rowid": 99})})
-        s = config.Settings(); s.sources = {"imessage": True}
+        s = config.Settings(); s.sources = {"imessage": True}; s.engine = "api"
         cal = cal or FakeCal()
         rep = Planner(s, st, client=FakeClaude(events), cal=cal, now=NOW).run(dry_run=dry)
         return rep, cal, st
@@ -138,7 +138,22 @@ def test_failed_extraction_keeps_cursor(run, tmp_path, monkeypatch):
         raise RuntimeError("network down")
     st = Store(str(tmp_path / "x.db"))
     monkeypatch.setattr(planner, "SOURCES", {"imessage": lambda since, cur: ([msg()], {"rowid": 5})})
-    s = config.Settings(); s.sources = {"imessage": True}
+    s = config.Settings(); s.sources = {"imessage": True}; s.engine = "api"
     client = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=boom)))
     rep = Planner(s, st, client=client, cal=FakeCal(), now=NOW).run()
     assert rep.errors and st.cursor("imessage") == {}
+
+
+def test_claude_code_engine_parses_structured_output(monkeypatch):
+    from mako import extract as ex
+    seen = {}
+
+    def fake_run(cmd, input, capture_output, text, timeout, env):
+        seen["cmd"], seen["env"] = cmd, env
+        return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps(
+            {"type": "result", "subtype": "success", "is_error": False, "structured_output": {"events": [ev()]}}))
+    monkeypatch.setattr(ex.subprocess, "run", fake_run)
+    monkeypatch.setenv("CLAUDECODE", "1")
+    found = ex.extract(None, [msg()], NOW, "claude-opus-5-5", "low", engine="claude_code")
+    assert found[0].title == "Lunch with Priya" and "--json-schema" in seen["cmd"] and '--tools' in seen["cmd"]
+    assert "CLAUDECODE" not in seen["env"]

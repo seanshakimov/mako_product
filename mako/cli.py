@@ -25,6 +25,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _client(settings):
+    if settings.engine == "claude_code":
+        return None  # Claude Code uses your own sign-in
     import anthropic
     key = config.api_key()
     if not key:
@@ -50,7 +52,7 @@ def cmd_run(a) -> int:
     with RunLock():
         planner = Planner(s, Store(), client=_client(s))
         report = planner.run(dry_run=a.dry_run, since_days=a.since_days)
-    print(("[dry run] " if a.dry_run else "") + report.summary(), flush=True)
+    print(("[dry run] " if a.dry_run else "") + report.summary(verbose=a.dry_run), flush=True)
     if a.background and report.added:
         names = ", ".join(t for t, _, _ in report.added[:3]) + ("…" if len(report.added) > 3 else "")
         helper.notify("Mako added " + (f"{len(report.added)} events" if len(report.added) > 1 else "an event"), names)
@@ -102,14 +104,18 @@ def cmd_doctor(_a) -> int:
          "" if st.get("fullDiskAccess") else "System Settings > Privacy & Security > Full Disk Access > add Mako Helper")
     line(st.get("calendar") == "full", "Calendar access", st.get("calendar", "unknown"))
     line(st.get("reminders") == "full", "Reminders access", st.get("reminders", "unknown"))
-    line(bool(config.api_key()), "Anthropic API key", "in Keychain" if config.api_key() else "run `mako setup`")
+    if s.engine == "claude_code":
+        from .extract import claude_path
+        line(os.path.exists(claude_path()), "Claude Code (reads messages using your Claude subscription)", claude_path())
+    else:
+        line(bool(config.api_key()), "Anthropic API key", "in Keychain" if config.api_key() else "run `mako key`")
     for name, on in s.sources.items():
         if not on:
             print(f"  - {NAMES[name]}: turned off")
     gm = os.path.exists(os.path.join(config.HOME, "gmail_token.json"))
     print(f"  {'✓' if gm else '-'} Gmail: {'connected' if gm else 'not connected (optional): mako gmail connect <client.json>'}")
     print(f"  Schedule: {service.status()} (every {s.interval_minutes} min)")
-    print(f"  Model: {s.model}, effort {s.effort}")
+    print(f"  Engine: {s.engine}" + (f", model {s.model}, effort {s.effort}" if s.engine == "api" else ""))
     return 0 if ok else 1
 
 

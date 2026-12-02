@@ -6,11 +6,11 @@ Claude returns events in a fixed JSON shape (structured outputs), so the planner
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 from dataclasses import dataclass
 from datetime import datetime
-
-import anthropic
 
 from .sources.base import Message
 
@@ -114,9 +114,34 @@ def format_batch(msgs: list[Message], now: datetime) -> str:
     return "\n".join(lines)
 
 
-def extract(client: anthropic.Anthropic, msgs: list[Message], now: datetime, model: str, effort: str) -> list[Found]:
+def claude_path() -> str:
+    import shutil
+    return shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
+
+
+def _ask_claude_code(prompt: str, model: str | None) -> dict:
+    """Run Claude Code in headless mode (uses your Claude subscription, no API credit), with no tools and no
+    saved session, and get the events back as structured output."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC_"))}
+    cmd = [claude_path(), "-p", "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
+           "--system-prompt", INSTRUCTIONS, "--tools", "", "--no-session-persistence", "--strict-mcp-config"]
+    if model:
+        cmd += ["--model", model]
+    r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=300, env=env)
+    try:
+        out = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        raise RuntimeError(f"Claude Code didn't answer ({(r.stderr or r.stdout).strip()[:200]})")
+    if out.get("is_error") or out.get("subtype") != "success":
+        raise RuntimeError(f"Claude Code: {out.get('result') or out.get('subtype')}")
+    return out.get("structured_output") or json.loads(out.get("result") or '{"events": []}')
+
+
+def extract(client, msgs: list[Message], now: datetime, model: str, effort: str, engine: str = "api") -> list[Found]:
     if not msgs:
         return []
+    if engine == "claude_code":
+        return _to_found(_ask_claude_code(format_batch(msgs, now), None if model.startswith("claude-opus-5-5") else model), msgs, now)
     resp = client.beta.messages.create(
         model=model,
         max_tokens=8000,
@@ -129,7 +154,10 @@ def extract(client: anthropic.Anthropic, msgs: list[Message], now: datetime, mod
     if resp.stop_reason == "refusal":
         raise RuntimeError("Claude declined to read this batch")
     text = next((b.text for b in resp.content if getattr(b, "type", "") == "text"), "")
-    data = json.loads(text or '{"events": []}')
+    return _to_found(json.loads(text or '{"events": []}'), msgs, now)
+
+
+def _to_found(data: dict, msgs: list[Message], now: datetime) -> list[Found]:
     tz = now.tzinfo
     out: list[Found] = []
     for e in data.get("events", []):

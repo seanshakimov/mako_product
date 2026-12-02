@@ -27,6 +27,7 @@ class Settings:
     interval_minutes: int = 30        # background schedule
     reminder_alert_minutes: int = 60  # reminder alert before a timed event
     min_confidence: float = 0.6
+    engine: str = "claude_code"     # "claude_code": your Claude subscription via the claude CLI; "api": API credit
     model: str = "claude-opus-5-5"
     effort: str = "low"
 

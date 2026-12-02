@@ -78,8 +78,10 @@ class Report:
     duplicates: list = field(default_factory=list)
     flagged: list = field(default_factory=list)
     errors: list = field(default_factory=list)
+    dropped: list = field(default_factory=list)       # (title, when, reason, source) Claude found but Mako didn't add
+    considered: int = 0                               # messages that mentioned a time and went to Claude
 
-    def summary(self) -> str:
+    def summary(self, verbose: bool = False) -> str:
         parts = [f"Read {sum(self.read.values())} new messages ({', '.join(f'{NAMES[k]} {v}' for k, v in self.read.items()) or 'none'})."]
         for title, when, clash in self.added:
             parts.append(f"  + {title}, {when}" + (f"  (clashes with {clash})" if clash else ""))
@@ -87,8 +89,12 @@ class Report:
             parts.append(f"  ~ {title}, moved to {when}")
         for title, note in self.flagged:
             parts.append(f"  ! {title}: {note}")
-        if self.duplicates:
-            parts.append(f"  Already on your calendar or reminders: {len(self.duplicates)}")
+        for title, existing in self.duplicates:
+            parts.append(f"  = {title}: already there ({existing})")
+        if verbose:
+            parts.insert(1, f"  {self.considered} mentioned a day, time or plan and went to Claude.")
+            for title, when, why, src in self.dropped:
+                parts.append(f"  - {title}, {when} ({src}): skipped, {why}")
         for k, why in self.skipped_sources.items():
             parts.append(f"  {NAMES[k]} skipped: {why}")
         for e in self.errors:
@@ -136,13 +142,19 @@ class Planner:
         found: list[Found] = []
         for i in range(0, len(msgs), 15):
             try:
-                found += extract(self.client, msgs[i:i + 15], self.now, self.s.model, self.s.effort)
+                found += extract(self.client, msgs[i:i + 15], self.now, self.s.model, self.s.effort, self.s.engine)
             except Exception as e:
                 report.errors.append(f"reading messages failed: {e}")
                 return report  # keep cursors where they were, so these messages are read again next time
         horizon = self.now + timedelta(days=self.s.horizon_days)
-        found = [f for f in found if f.confidence >= self.s.min_confidence
-                 and (f.start.date() >= self.now.date() if f.all_day else f.start >= self.now) and f.start <= horizon]
+        report.considered = len(msgs)
+        kept = []
+        for f in found:
+            past = f.start.date() < self.now.date() if f.all_day else f.start < self.now
+            why = ("already happened" if past else f"not sure enough ({f.confidence:.1f})" if f.confidence < self.s.min_confidence
+                   else "too far ahead" if f.start > horizon else "")
+            (report.dropped.append((f.title, when_text(f), why, f.message.label())) if why else kept.append(f))
+        found = kept
         found = self._dedupe_batch(found)
 
         if found:
