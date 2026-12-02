@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>com.mako.helper</string>
+  <key>CFBundleName</key><string>Mako Helper</string>
+  <key>CFBundleDisplayName</key><string>Mako Helper</string>
+  <key>CFBundleExecutable</key><string>mako-helper</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Mako adds the events and meetings she finds in your email and messages to a Mako calendar, and checks your calendar so she doesn't add something twice.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>Mako adds a reminder for each upcoming event she finds, in a Mako list, and checks your reminders so she doesn't add something twice.</string>
+</dict>
+</plist>

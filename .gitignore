@@ -1,0 +1,10 @@
+build/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+# never commit credentials
+credentials*.json
+token*.json
+.env
