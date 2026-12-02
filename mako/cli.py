@@ -67,7 +67,7 @@ def cmd_mentions(a) -> int:
     st = Store()
     after = st.cursor("whatsapp_mentions").get("pk", 0) if a.new else 0
     try:
-        found, newest, how = mentions.scan(days=a.days, after_pk=after, names=a.name)
+        found, newest, how = mentions.scan(days=a.days, after_pk=after, names=a.name or config.Settings.load().my_names or None)
     except SourceUnavailable as e:
         if not helper.under_helper():
             # WhatsApp's folder may need Mako Helper's Full Disk Access on this Mac

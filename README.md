@@ -20,6 +20,11 @@ uv run mako mentions --new      # only ones since you last checked
 uv run mako mentions --days 30 --name Sean   # look further back, and also flag messages that say your name
 ```
 
+To always catch your name, set `"my_names": ["Sean"]` in `~/.mako/config.json` (add nicknames or other spellings too).
+
+```sh
+```
+
 WhatsApp keeps no list of mentions, so Mako finds them in the message text. Your own WhatsApp IDs are worked out automatically (you're listed in every group you're in but never appear as the sender of someone else's message), and senders are shown by the names you gave them in your one-to-one chats. Read-only, nothing leaves your Mac.
 
 ## The event planner
