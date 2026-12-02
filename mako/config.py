@@ -58,7 +58,31 @@ def api_key() -> str | None:
 
 
 def store_api_key_interactively() -> bool:
-    """macOS asks for the key twice in the terminal (hidden); it goes straight into the login Keychain."""
-    r = subprocess.run(["security", "add-generic-password", "-U", "-s", KEYCHAIN_SERVICE, "-a", KEYCHAIN_ACCOUNT,
-                        "-l", "Mako (Anthropic API key)", "-w"])
-    return r.returncode == 0
+    """Ask for the Anthropic API key (hidden), check it's real, then save it in the login Keychain.
+
+    The key is passed to `security` on stdin, so it never appears in the process list."""
+    import getpass
+    print("      Paste your Anthropic API key. It starts with sk-ant- (console.anthropic.com > API keys).")
+    print("      This is NOT your Mac password. Nothing shows while you paste.")
+    for _ in range(3):
+        key = getpass.getpass("      API key: ").strip()
+        if not key:
+            return False
+        if not key.startswith("sk-ant-") or len(key) < 40:
+            print("      That doesn't look like an Anthropic API key (it should start with sk-ant-). Try again.")
+            continue
+        try:
+            import anthropic
+            anthropic.Anthropic(api_key=key).models.list(limit=1)
+        except Exception as e:
+            print(f"      Anthropic didn't accept that key ({type(e).__name__}). Try again.")
+            continue
+        esc = key.replace("\\", "\\\\").replace('"', '\\"')
+        r = subprocess.run(["security", "-i"], input=f'add-generic-password -U -s {KEYCHAIN_SERVICE} -a {KEYCHAIN_ACCOUNT} '
+                           f'-l "Mako (Anthropic API key)" -w "{esc}"\n', text=True, capture_output=True)
+        if r.returncode == 0 and api_key() == key:
+            print("      Key checked and saved to your Keychain.")
+            return True
+        print("      Couldn't save it to the Keychain:", r.stderr.strip())
+        return False
+    return False
