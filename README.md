@@ -12,6 +12,16 @@ The working product behind [the Mako site](https://github.com/seanshakimov/Mako)
 | Keep working with the lid closed | Later |
 | Use your computer the way you do | Later |
 
+## WhatsApp mentions
+
+```sh
+uv run mako mentions            # messages in the last 14 days that @mention you, grouped by chat
+uv run mako mentions --new      # only ones since you last checked
+uv run mako mentions --days 30 --name Sean   # look further back, and also flag messages that say your name
+```
+
+WhatsApp keeps no list of mentions, so Mako finds them in the message text. Your own WhatsApp IDs are worked out automatically (you're listed in every group you're in but never appear as the sender of someone else's message), and senders are shown by the names you gave them in your one-to-one chats. Read-only, nothing leaves your Mac.
+
 ## The event planner
 
 Every 30 minutes, in the background, Mako:

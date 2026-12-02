@@ -5,6 +5,7 @@
   mako key                   save or replace your Anthropic API key
   mako events run            find events now (add --dry-run to only show what she'd add)
   mako events log            what Mako did, newest first
+  mako mentions              WhatsApp messages that @mention you or say your name
   mako undo <id>             undo one action from the log
   mako service install|uninstall|status
   mako gmail connect <client.json>
@@ -57,6 +58,25 @@ def cmd_run(a) -> int:
         names = ", ".join(t for t, _, _ in report.added[:3]) + ("…" if len(report.added) > 3 else "")
         helper.notify("Mako added " + (f"{len(report.added)} events" if len(report.added) > 1 else "an event"), names)
     return 1 if report.errors and not (report.added or report.updated) else 0
+
+
+def cmd_mentions(a) -> int:
+    from . import mentions
+    from .sources.base import SourceUnavailable
+    from .store import Store
+    st = Store()
+    after = st.cursor("whatsapp_mentions").get("pk", 0) if a.new else 0
+    try:
+        found, newest, how = mentions.scan(days=a.days, after_pk=after, names=a.name)
+    except SourceUnavailable as e:
+        if not helper.under_helper():
+            # WhatsApp's folder may need Mako Helper's Full Disk Access on this Mac
+            return helper.relaunch_under_helper(["mentions", "--days", str(a.days)] + (["--new"] if a.new else [])
+                                                + sum((["--name", n] for n in (a.name or [])), []))
+        raise SystemExit(f"WhatsApp: {e}")
+    print(mentions.render(found, a.days, how, a.new))
+    st.set_cursor("whatsapp_mentions", {"pk": max(newest, after)})
+    return 0
 
 
 def cmd_log(a) -> int:
@@ -166,6 +186,11 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--background", action="store_true", help=argparse.SUPPRESS)
     r.set_defaults(fn=cmd_run)
     lg = ev.add_parser("log"); lg.add_argument("-n", type=int, default=30); lg.set_defaults(fn=cmd_log)
+    mn = sub.add_parser("mentions", help="WhatsApp messages that @mention you or say your name")
+    mn.add_argument("--days", type=int, default=14, help="how far back to look (default 14)")
+    mn.add_argument("--new", action="store_true", help="only mentions since you last checked")
+    mn.add_argument("--name", action="append", help="also flag messages that say this name (repeatable)")
+    mn.set_defaults(fn=cmd_mentions)
     u = sub.add_parser("undo"); u.add_argument("id", type=int); u.set_defaults(fn=cmd_undo)
     sv = sub.add_parser("service")
     sv.add_argument("action", choices=["install", "uninstall", "status"])
